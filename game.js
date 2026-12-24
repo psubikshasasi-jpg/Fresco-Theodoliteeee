@@ -65,7 +65,7 @@
     jumpBufferTimer: 0,
   };
 
-  const SPAWN = { x: 140, y: 470 };
+  const SPAWN = { x: 130, y: 455 };
 
   const player = {
     x: SPAWN.x,
@@ -93,34 +93,60 @@
     y: 0,
   };
 
-  // Single foundation test chamber with stone terraces & cornice ledges
+  // Playable Renaissance dome scaffold layout with varied heights, gaps, and deep chasms
   const platforms = [
-    // Main courtyard floor
-    { x: 0, y: 610, w: 2200, h: 110, style: "floor" },
+    // Starting portico pier
+    { x: 0, y: 585, w: 300, h: 150, style: "pier" },
+    { x: 80, y: 525, w: 140, h: 26, style: "cornice" },
 
-    // Left starting portico steps
-    { x: 90, y: 548, w: 180, h: 28, style: "cornice" },
-    { x: 340, y: 490, w: 190, h: 30, style: "stone" },
-    { x: 590, y: 420, w: 210, h: 32, style: "cornice" },
+    // First chasm crossing: elevated stone cornice & wooden scaffold deck
+    { x: 380, y: 500, w: 165, h: 28, style: "stone" },
+    { x: 615, y: 445, w: 185, h: 20, style: "timber" },
 
-    // Central nave balcony
-    { x: 860, y: 350, w: 260, h: 36, style: "stone" },
-    { x: 760, y: 515, w: 150, h: 26, style: "cornice" },
+    // Central nave pier & high balcony (puzzle vantage point)
+    { x: 870, y: 575, w: 290, h: 160, style: "pier" },
+    { x: 895, y: 375, w: 230, h: 30, style: "cornice" },
+    { x: 1030, y: 475, w: 110, h: 24, style: "stone" },
 
-    // Right dome gallery ascent
-    { x: 1200, y: 440, w: 190, h: 30, style: "stone" },
-    { x: 1450, y: 370, w: 220, h: 32, style: "cornice" },
-    { x: 1740, y: 480, w: 200, h: 30, style: "stone" },
-    { x: 1960, y: 548, w: 180, h: 28, style: "cornice" },
+    // Mid-air scaffold bridge over deep chasm
+    { x: 1245, y: 415, w: 160, h: 20, style: "timber" },
+    { x: 1465, y: 350, w: 205, h: 30, style: "cornice" },
+    { x: 1495, y: 520, w: 145, h: 24, style: "stone" },
+
+    // Far eastern gallery pier
+    { x: 1750, y: 465, w: 140, h: 20, style: "timber" },
+    { x: 1920, y: 565, w: 280, h: 170, style: "pier" },
+    { x: 1970, y: 495, w: 170, h: 28, style: "cornice" },
   ];
 
   // Background dome arches & scaffolding towers (parallax layer)
   const scaffoldingTowers = [
-    { x: 260, w: 96, topY: 160 },
-    { x: 690, w: 112, topY: 120 },
-    { x: 1180, w: 108, topY: 145 },
-    { x: 1640, w: 96, topY: 175 },
+    { x: 240, w: 96, topY: 165 },
+    { x: 660, w: 116, topY: 110 },
+    { x: 1160, w: 110, topY: 140 },
+    { x: 1610, w: 98, topY: 160 },
+    { x: 2010, w: 104, topY: 145 },
   ];
+
+  // Decorative classical pillars & arches (midground parallax)
+  const classicalPillars = [
+    { x: 160, h: 520 },
+    { x: 520, h: 520 },
+    { x: 880, h: 520 },
+    { x: 1240, h: 520 },
+    { x: 1600, h: 520 },
+    { x: 1960, h: 520 },
+  ];
+
+  // Drifting sunlit dust motes for atmospheric depth
+  const dustMotes = Array.from({ length: 34 }, (_, i) => ({
+    x: (i * 73) % CONFIG.logicalWidth,
+    y: (i * 97) % (CONFIG.logicalHeight - 90),
+    r: 1.2 + (i % 3) * 0.85,
+    vx: 6 + (i % 5) * 3,
+    vy: -4 - (i % 3) * 2.5,
+    alpha: 0.16 + (i % 4) * 0.08,
+  }));
 
   let lastTimestamp = 0;
 
@@ -329,11 +355,10 @@
       }
     }
 
-    // Prevent leaving bottom boundary of the world
-    if (player.y > CONFIG.worldHeight - player.h) {
-      player.y = CONFIG.worldHeight - player.h;
-      player.vy = 0;
-      player.grounded = true;
+    // Respawn smoothly if fallen into a deep chasm
+    if (player.y > CONFIG.worldHeight + 60) {
+      resetPlayer();
+      spawnDust(player.x + player.w * 0.5, player.y + player.h, 8, 120);
     }
 
     // Landing squash & dust feedback
@@ -390,9 +415,19 @@
     }
   }
 
+  function updateDustMotes(dt) {
+    for (const m of dustMotes) {
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.x > CONFIG.logicalWidth + 10) m.x = -10;
+      if (m.y < -10) m.y = CONFIG.logicalHeight - 80;
+    }
+  }
+
   function update(dt) {
     updatePlayer(dt);
     updateDust(dt);
+    updateDustMotes(dt);
     updateCamera(dt);
     updateHud();
   }
@@ -568,6 +603,129 @@
     ctx.restore();
   }
 
+  function drawDistantDomes() {
+    const px = camera.x * 0.08;
+    ctx.save();
+    ctx.fillStyle = "rgba(182, 154, 118, 0.42)";
+
+    // Horizon skyline ridge
+    ctx.fillRect(0, 560, CONFIG.logicalWidth, 160);
+
+    // Distant Florence-style domes & campanile towers
+    const domes = [
+      { x: 180, r: 95, y: 560 },
+      { x: 640, r: 120, y: 555 },
+      { x: 1120, r: 85, y: 565 },
+      { x: 1460, r: 110, y: 560 },
+    ];
+    for (const d of domes) {
+      const dx = d.x - px;
+      ctx.beginPath();
+      ctx.arc(dx, d.y, d.r, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+      // Lantern pinnacle
+      ctx.fillRect(dx - 8, d.y - d.r - 24, 16, 26);
+      ctx.beginPath();
+      ctx.moveTo(dx - 11, d.y - d.r - 24);
+      ctx.lineTo(dx + 11, d.y - d.r - 24);
+      ctx.lineTo(dx, d.y - d.r - 40);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Distant bell tower (campanile)
+    const tx = 420 - px;
+    ctx.fillRect(tx, 390, 34, 175);
+    ctx.fillStyle = "rgba(148, 120, 88, 0.45)";
+    ctx.fillRect(tx - 3, 386, 40, 8);
+    ctx.restore();
+  }
+
+  function drawClassicalColonnade() {
+    const px = camera.x * 0.36;
+    ctx.save();
+
+    for (let i = 0; i < classicalPillars.length; i += 1) {
+      const pillar = classicalPillars[i];
+      const x = pillar.x - px;
+      const topY = 175;
+      const baseY = 695;
+      const pw = 44;
+
+      if (x + 360 < 0 || x - 80 > CONFIG.logicalWidth) {
+        continue;
+      }
+
+      // Fresco arch wall spanning to the next pillar
+      if (i < classicalPillars.length - 1) {
+        const nextX = classicalPillars[i + 1].x - px;
+        const archMidX = (x + pw + nextX) * 0.5;
+        const archSpan = nextX - (x + pw);
+        const archRadius = archSpan * 0.5;
+
+        // Warm ochre fresco plaster backdrop
+        ctx.fillStyle = "rgba(196, 162, 118, 0.24)";
+        ctx.fillRect(x + pw, topY + 26, archSpan, baseY - (topY + 26));
+
+        // Decorative terracotta fresco arch band
+        ctx.strokeStyle = "rgba(166, 87, 59, 0.30)";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(archMidX, topY + 145, archRadius - 12, Math.PI, 0, false);
+        ctx.stroke();
+
+        // Subtle medallion motif inside the fresco arch
+        ctx.fillStyle = "rgba(183, 141, 75, 0.22)";
+        ctx.beginPath();
+        ctx.arc(archMidX, topY + 115, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Fluted classical pillar shaft
+      ctx.fillStyle = "rgba(218, 202, 174, 0.52)";
+      ctx.fillRect(x, topY, pw, baseY - topY);
+
+      ctx.strokeStyle = "rgba(120, 96, 68, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + 11, topY + 18);
+      ctx.lineTo(x + 11, baseY);
+      ctx.moveTo(x + 22, topY + 18);
+      ctx.lineTo(x + 22, baseY);
+      ctx.moveTo(x + 33, topY + 18);
+      ctx.lineTo(x + 33, baseY);
+      ctx.stroke();
+
+      // Pillar capital (top molding)
+      ctx.fillStyle = "rgba(232, 220, 198, 0.65)";
+      ctx.fillRect(x - 8, topY - 12, pw + 16, 14);
+      ctx.fillStyle = "rgba(154, 128, 96, 0.52)";
+      ctx.fillRect(x - 4, topY + 2, pw + 8, 6);
+    }
+
+    ctx.restore();
+  }
+
+  function drawChasmMist() {
+    const grad = ctx.createLinearGradient(0, CONFIG.logicalHeight - 150, 0, CONFIG.logicalHeight);
+    grad.addColorStop(0, "rgba(222, 198, 160, 0)");
+    grad.addColorStop(1, "rgba(48, 34, 24, 0.52)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, CONFIG.logicalHeight - 150, CONFIG.logicalWidth, 150);
+  }
+
+  function drawDustMotes() {
+    ctx.save();
+    for (const m of dustMotes) {
+      ctx.fillStyle = `rgba(255, 246, 214, ${m.alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawPlatform(plat) {
     const x = Math.round(plat.x - camera.x);
     const y = Math.round(plat.y);
@@ -579,8 +737,41 @@
     ctx.save();
 
     // Soft architectural drop shadow
-    ctx.fillStyle = "rgba(44, 30, 18, 0.22)";
+    ctx.fillStyle = "rgba(44, 30, 18, 0.24)";
     ctx.fillRect(x + 4, y + 6, plat.w, plat.h);
+
+    if (plat.style === "timber") {
+      // Wooden scaffold plank deck
+      ctx.fillStyle = PALETTE.timberLight;
+      ctx.fillRect(x, y, plat.w, plat.h);
+      ctx.fillStyle = PALETTE.timberDark;
+      ctx.fillRect(x, y + plat.h - 5, plat.w, 5);
+
+      // Diagonal support brackets beneath the bridge
+      ctx.strokeStyle = PALETTE.timberDark;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x + 12, y + plat.h);
+      ctx.lineTo(x + 28, y + plat.h + 22);
+      ctx.moveTo(x + plat.w - 12, y + plat.h);
+      ctx.lineTo(x + plat.w - 28, y + plat.h + 22);
+      ctx.stroke();
+
+      // Plank seams & iron rivets
+      ctx.strokeStyle = "rgba(58, 38, 22, 0.55)";
+      ctx.lineWidth = 1.5;
+      for (let bx = x + 36; bx < x + plat.w; bx += 36) {
+        ctx.beginPath();
+        ctx.moveTo(bx, y);
+        ctx.lineTo(bx, y + plat.h);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#3f2a18";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, plat.w, plat.h);
+      ctx.restore();
+      return;
+    }
 
     // Main stone block body
     ctx.fillStyle = PALETTE.stoneBase;
@@ -594,6 +785,12 @@
     if (plat.style === "cornice") {
       ctx.fillStyle = PALETTE.stoneAccent;
       ctx.fillRect(x, y + 8, plat.w, 4);
+
+      // Decorative stone corbel brackets under cornice ledges
+      ctx.fillStyle = PALETTE.stoneShadow;
+      for (let cx = x + 18; cx < x + plat.w - 18; cx += 48) {
+        ctx.fillRect(cx - 5, y + plat.h, 10, 7);
+      }
     }
 
     // Lower shadow lip
@@ -603,7 +800,7 @@
     // Masonry joint lines
     ctx.strokeStyle = PALETTE.stoneMortar;
     ctx.lineWidth = 1.25;
-    const blockW = plat.style === "floor" ? 88 : 56;
+    const blockW = plat.style === "pier" ? 72 : 54;
     for (let bx = x + blockW; bx < x + plat.w; bx += blockW) {
       ctx.beginPath();
       ctx.moveTo(bx, y + 8);
@@ -611,13 +808,13 @@
       ctx.stroke();
     }
 
-    if (plat.style === "floor") {
-      ctx.beginPath();
-      ctx.moveTo(x, y + 40);
-      ctx.lineTo(x + plat.w, y + 40);
-      ctx.moveTo(x, y + 74);
-      ctx.lineTo(x + plat.w, y + 74);
-      ctx.stroke();
+    if (plat.style === "pier") {
+      for (let by = y + 36; by < y + plat.h; by += 36) {
+        ctx.beginPath();
+        ctx.moveTo(x, by);
+        ctx.lineTo(x + plat.w, by);
+        ctx.stroke();
+      }
     }
 
     // Outer crisp ink border
@@ -739,16 +936,21 @@
 
   function render() {
     drawSkyAndGrid();
+    drawDistantDomes();
     drawBackgroundDome();
+    drawClassicalColonnade();
 
     for (const tower of scaffoldingTowers) {
       drawScaffoldingTower(tower);
     }
 
+    drawChasmMist();
+
     for (const plat of platforms) {
       drawPlatform(plat);
     }
 
+    drawDustMotes();
     drawDust();
     drawPlayer();
   }
