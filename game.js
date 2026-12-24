@@ -57,6 +57,7 @@
   const ctx = canvas.getContext("2d");
   const coordsReadout = document.getElementById("coordsReadout");
   const statusBadge = document.getElementById("statusBadge");
+  const levelLabel = document.getElementById("levelLabel");
   const objectiveText = document.getElementById("objectiveText");
   const progressPct = document.getElementById("progressPct");
   const progressBar = document.getElementById("progressBar");
@@ -82,6 +83,7 @@
 
   let activeTheodolite = null;
   let nearbyTheodolite = null;
+  let currentLevelIndex = 0;
   let isPaused = false;
   let levelComplete = false;
   let levelTime = 0;
@@ -91,13 +93,76 @@
 
   const SPAWN = { x: 110, y: 495 };
 
-  // Exit doorway at the end of Level 1: "The Calm Scaffold"
+  // Exit doorway (mutated when loading a level)
   const exitDoor = {
     x: 1410,
     y: 472,
     w: 58,
     h: 88,
   };
+
+  // Level definitions: Level 1 unchanged + Level 2: "The Crumbling Path"
+  const LEVEL_DEFS = [
+    {
+      name: "Level 1: The Calm Scaffold",
+      subtitle: "Level 1 • The Calm Scaffold",
+      worldWidth: 1600,
+      spawn: { x: 110, y: 495 },
+      exitDoor: { x: 1410, y: 472, w: 58, h: 88 },
+      platforms: [
+        { x: 0, y: 560, w: 360, h: 160, style: "pier" },
+        { x: 420, y: 520, w: 170, h: 30, style: "stone" },
+        { x: 645, y: 480, w: 170, h: 30, style: "cornice" },
+        { x: 870, y: 560, w: 190, h: 160, style: "pier" },
+        { x: 1245, y: 560, w: 355, h: 160, style: "pier" },
+      ],
+      targetNodes: [
+        { id: "node1", x: 1310, y: 395, r: 22 },
+      ],
+      bridges: [
+        { id: "bridge1", nodeId: "node1", x: 1060, y: 552, w: 185, h: 18 },
+      ],
+      theodolites: [
+        { id: "theo1", x: 990, y: 560, pivotOffsetY: -44, angle: -0.95, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node1", beamLength: 560 },
+      ],
+    },
+    {
+      name: "Level 2: The Crumbling Path",
+      subtitle: "Level 2 • The Crumbling Path",
+      worldWidth: 2150,
+      spawn: { x: 90, y: 495 },
+      exitDoor: { x: 1965, y: 472, w: 58, h: 88 },
+      platforms: [
+        // Starting pier
+        { x: 0, y: 560, w: 280, h: 160, style: "pier" },
+        // First gentle crumbling tile intro
+        { x: 345, y: 525, w: 120, h: 24, style: "crumble" },
+        { x: 525, y: 495, w: 150, h: 28, style: "stone" },
+        // First theodolite overlook pier
+        { x: 740, y: 560, w: 190, h: 160, style: "pier" },
+        // Larger chasm spanned by bridge2a -> crumbling stepping sequence
+        { x: 1150, y: 560, w: 150, h: 160, style: "pier" },
+        { x: 1355, y: 510, w: 110, h: 24, style: "crumble" },
+        { x: 1515, y: 470, w: 110, h: 24, style: "crumble" },
+        // Second theodolite perch
+        { x: 1675, y: 560, w: 125, h: 160, style: "pier" },
+        // Far eastern exit pier (spanned by bridge2b)
+        { x: 1910, y: 560, w: 240, h: 160, style: "pier" },
+      ],
+      targetNodes: [
+        { id: "node2a", x: 1210, y: 380, r: 22 },
+        { id: "node2b", x: 1985, y: 375, r: 22 },
+      ],
+      bridges: [
+        { id: "bridge2a", nodeId: "node2a", x: 930, y: 552, w: 220, h: 18 },
+        { id: "bridge2b", nodeId: "node2b", x: 1800, y: 552, w: 110, h: 18 },
+      ],
+      theodolites: [
+        { id: "theo2a", x: 860, y: 560, pivotOffsetY: -44, angle: -1.0, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node2a", beamLength: 560 },
+        { id: "theo2b", x: 1735, y: 560, pivotOffsetY: -44, angle: -0.95, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node2b", beamLength: 480 },
+      ],
+    },
+  ];
 
   const player = {
     x: SPAWN.x,
@@ -284,13 +349,93 @@
   }
 
   function getSolidPlatforms() {
-    const solids = platforms.slice();
+    const solids = [];
+    for (const p of platforms) {
+      if (p.style === "crumble" && p.broken) continue;
+      solids.push(p);
+    }
     for (const b of bridges) {
       if (b.progress >= 0.55) {
         solids.push(b);
       }
     }
     return solids;
+  }
+
+  function loadLevel(index) {
+    currentLevelIndex = clamp(index, 0, LEVEL_DEFS.length - 1);
+    const def = LEVEL_DEFS[currentLevelIndex];
+    CONFIG.worldWidth = def.worldWidth;
+    SPAWN.x = def.spawn.x;
+    SPAWN.y = def.spawn.y;
+    exitDoor.x = def.exitDoor.x;
+    exitDoor.y = def.exitDoor.y;
+    exitDoor.w = def.exitDoor.w;
+    exitDoor.h = def.exitDoor.h;
+
+    platforms.length = 0;
+    for (const p of def.platforms) {
+      platforms.push({
+        ...p,
+        crumbling: false,
+        crumbleTimer: 0,
+        broken: false,
+        respawnTimer: 0,
+      });
+    }
+
+    targetNodes.length = 0;
+    for (const n of def.targetNodes) {
+      targetNodes.push({ ...n, lit: false, pulse: 0 });
+    }
+
+    bridges.length = 0;
+    for (const b of def.bridges) {
+      bridges.push({ ...b, progress: 0, active: false });
+    }
+
+    theodolites.length = 0;
+    for (const t of def.theodolites) {
+      theodolites.push({ ...t, startAngle: t.angle, aligned: false, proximity: 0 });
+    }
+
+    if (levelLabel) levelLabel.textContent = def.subtitle;
+    resetPlayer();
+  }
+
+  function updateCrumblePlatforms(dt) {
+    for (const p of platforms) {
+      if (p.style !== "crumble") continue;
+      if (p.broken) {
+        p.respawnTimer -= dt;
+        if (p.respawnTimer <= 0) {
+          p.broken = false;
+          p.crumbling = false;
+          p.crumbleTimer = 0;
+          spawnDust(p.x + p.w * 0.5, p.y + p.h * 0.5, 5, 65);
+        }
+        continue;
+      }
+      // Trigger crumbling when player stands on the tile
+      const standingOn =
+        player.grounded &&
+        Math.abs(player.y + player.h - p.y) <= 3 &&
+        player.x + player.w > p.x + 2 &&
+        player.x < p.x + p.w - 2;
+      if (standingOn && !p.crumbling) {
+        p.crumbling = true;
+        p.crumbleTimer = 2.0; // exact 2-second countdown
+      }
+      if (p.crumbling) {
+        p.crumbleTimer -= dt;
+        if (p.crumbleTimer <= 0) {
+          p.broken = true;
+          p.crumbling = false;
+          p.respawnTimer = 4.0;
+          spawnDust(p.x + p.w * 0.5, p.y + p.h * 0.5, 10, 125);
+        }
+      }
+    }
   }
 
   function findNearbyTheodolite() {
@@ -372,8 +517,16 @@
     player.cloakSway = 0;
     input.jumpBufferTimer = 0;
     dustParticles.length = 0;
+    for (const p of platforms) {
+      if (p.style === "crumble") {
+        p.crumbling = false;
+        p.crumbleTimer = 0;
+        p.broken = false;
+        p.respawnTimer = 0;
+      }
+    }
     for (const t of theodolites) {
-      t.angle = -0.95;
+      t.angle = t.startAngle ?? -0.95;
       t.aligned = false;
     }
     for (const n of targetNodes) {
@@ -741,6 +894,7 @@
       alignmentFlash = Math.max(0, alignmentFlash - dt * 1.8);
     }
     updateTheodolites(dt);
+    updateCrumblePlatforms(dt);
     updateSparks(dt);
     if (!levelComplete) {
       levelTime += dt;
@@ -1067,6 +1221,39 @@
     // Soft architectural drop shadow
     ctx.fillStyle = "rgba(44, 30, 18, 0.24)";
     ctx.fillRect(x + 4, y + 6, plat.w, plat.h);
+
+    if (plat.style === "crumble") {
+      if (plat.broken) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(183, 141, 75, 0.25)";
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(x, y, plat.w, plat.h);
+        ctx.restore();
+        return;
+      }
+      const ratio = plat.crumbling ? clamp(plat.crumbleTimer / 2.0, 0, 1) : 1;
+      const shakeX = plat.crumbling ? (Math.random() - 0.5) * (1 - ratio) * 7 : 0;
+      const sx = x + shakeX;
+      ctx.save();
+      ctx.fillStyle = plat.crumbling ? "#8f6d52" : "#b89f7d";
+      ctx.fillRect(sx, y, plat.w, plat.h);
+      ctx.fillStyle = plat.crumbling ? "#d96b43" : "#d9be8b";
+      ctx.fillRect(sx, y, plat.w * ratio, 5);
+      // Cracks warning
+      ctx.strokeStyle = "rgba(44, 28, 18, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx + plat.w * 0.28, y + 4);
+      ctx.lineTo(sx + plat.w * 0.36, y + plat.h - 2);
+      ctx.moveTo(sx + plat.w * 0.68, y + 3);
+      ctx.lineTo(sx + plat.w * 0.62, y + plat.h - 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#4d3522";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx, y, plat.w, plat.h);
+      ctx.restore();
+      return;
+    }
 
     if (plat.style === "timber") {
       // Wooden scaffold plank deck
@@ -1627,9 +1814,14 @@
     if (replayBtn) replayBtn.addEventListener("click", resetPlayer);
     if (nextLevelBtn) {
       nextLevelBtn.addEventListener("click", () => {
-        if (nextLevelNotice) nextLevelNotice.classList.remove("hidden");
+        if (currentLevelIndex < LEVEL_DEFS.length - 1) {
+          loadLevel(currentLevelIndex + 1);
+        } else if (nextLevelNotice) {
+          nextLevelNotice.classList.remove("hidden");
+        }
       });
     }
+    loadLevel(0);
     requestAnimationFrame(gameLoop);
   }
 
