@@ -76,9 +76,17 @@
     vy: 0,
     facing: 1,
     grounded: false,
+    wasGrounded: false,
     coyoteTimer: 0,
     animTime: 0,
+    state: "idle", // "idle" | "run" | "jump" | "fall"
+    scaleX: 1,
+    scaleY: 1,
+    cloakSway: 0,
+    dustTimer: 0,
   };
+
+  const dustParticles = [];
 
   const camera = {
     x: 0,
@@ -132,6 +140,35 @@
     );
   }
 
+  function spawnDust(x, y, count, spreadVx) {
+    for (let i = 0; i < count; i += 1) {
+      dustParticles.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 4,
+        vx: (Math.random() - 0.5) * spreadVx,
+        vy: -25 - Math.random() * 55,
+        radius: 3 + Math.random() * 3.5,
+        life: 0,
+        maxLife: 0.28 + Math.random() * 0.2,
+      });
+    }
+  }
+
+  function updateDust(dt) {
+    for (let i = dustParticles.length - 1; i >= 0; i -= 1) {
+      const p = dustParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        dustParticles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 120 * dt;
+      p.vx *= 0.94;
+    }
+  }
+
   function resetPlayer() {
     player.x = SPAWN.x;
     player.y = SPAWN.y;
@@ -139,8 +176,14 @@
     player.vy = 0;
     player.facing = 1;
     player.grounded = false;
+    player.wasGrounded = false;
     player.coyoteTimer = 0;
+    player.state = "idle";
+    player.scaleX = 1;
+    player.scaleY = 1;
+    player.cloakSway = 0;
     input.jumpBufferTimer = 0;
+    dustParticles.length = 0;
   }
 
   function handleKeyDown(event) {
@@ -192,12 +235,19 @@
   // ---------------------------------------------------------------------------
   function updatePlayer(dt) {
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const prevFacing = player.facing;
+    player.wasGrounded = player.grounded;
 
     if (moveDir !== 0) {
       player.facing = moveDir;
       const accel = player.grounded ? CONFIG.groundAccel : CONFIG.airAccel;
       player.vx += moveDir * accel * dt;
       player.vx = clamp(player.vx, -CONFIG.moveSpeed, CONFIG.moveSpeed);
+
+      // Small dust puff when reversing direction at speed on the ground
+      if (player.grounded && prevFacing !== moveDir && Math.abs(player.vx) > 90) {
+        spawnDust(player.x + player.w * 0.5, player.y + player.h, 4, 80);
+      }
     } else {
       const decel = player.grounded ? CONFIG.groundFriction : CONFIG.airDrag;
       if (Math.abs(player.vx) <= decel * dt) {
@@ -223,6 +273,10 @@
       player.grounded = false;
       player.coyoteTimer = 0;
       input.jumpBufferTimer = 0;
+      // Stretch vertically on jump takeoff
+      player.scaleX = 0.82;
+      player.scaleY = 1.22;
+      spawnDust(player.x + player.w * 0.5, player.y + player.h, 6, 110);
     }
 
     // Gravity
@@ -230,7 +284,13 @@
 
     // Horizontal move & collision resolution
     player.x += player.vx * dt;
-    player.x = clamp(player.x, 0, CONFIG.worldWidth - player.w);
+    if (player.x < 0) {
+      player.x = 0;
+      player.vx = 0;
+    } else if (player.x > CONFIG.worldWidth - player.w) {
+      player.x = CONFIG.worldWidth - player.w;
+      player.vx = 0;
+    }
 
     for (const plat of platforms) {
       if (rectsOverlap(player, plat)) {
@@ -244,8 +304,17 @@
     }
 
     // Vertical move & collision resolution
+    const impactVy = player.vy;
     player.grounded = false;
     player.y += player.vy * dt;
+
+    // Prevent leaving top boundary of the world
+    if (player.y < 0) {
+      player.y = 0;
+      if (player.vy < 0) {
+        player.vy = 0;
+      }
+    }
 
     for (const plat of platforms) {
       if (rectsOverlap(player, plat)) {
@@ -260,15 +329,49 @@
       }
     }
 
-    // Safety reset if fallen below world
-    if (player.y > CONFIG.worldHeight + 120) {
-      resetPlayer();
+    // Prevent leaving bottom boundary of the world
+    if (player.y > CONFIG.worldHeight - player.h) {
+      player.y = CONFIG.worldHeight - player.h;
+      player.vy = 0;
+      player.grounded = true;
     }
 
-    // Advance subtle walk/idle animation clock
-    if (Math.abs(player.vx) > 12 && player.grounded) {
-      player.animTime += dt * 11;
+    // Landing squash & dust feedback
+    if (!player.wasGrounded && player.grounded && impactVy > 180) {
+      const intensity = clamp(impactVy / 700, 0.35, 1);
+      player.scaleX = 1 + 0.22 * intensity;
+      player.scaleY = 1 - 0.18 * intensity;
+      spawnDust(player.x + player.w * 0.5, player.y + player.h, 5 + Math.round(intensity * 4), 130);
+    }
+
+    // Determine animation state
+    if (!player.grounded) {
+      player.state = player.vy < 0 ? "jump" : "fall";
+    } else if (Math.abs(player.vx) > 15) {
+      player.state = "run";
     } else {
+      player.state = "idle";
+    }
+
+    // Smoothly recover squash & stretch back to neutral
+    const scaleRecover = 1 - Math.exp(-14 * dt);
+    player.scaleX += (1 - player.scaleX) * scaleRecover;
+    player.scaleY += (1 - player.scaleY) * scaleRecover;
+
+    // Cloak sway follows horizontal speed and vertical velocity
+    const targetSway = clamp(-player.vx * 0.025 * player.facing + player.vy * 0.006, -9, 9);
+    player.cloakSway += (targetSway - player.cloakSway) * (1 - Math.exp(-12 * dt));
+
+    // Periodic subtle running dust puffs
+    if (player.state === "run") {
+      player.dustTimer -= dt;
+      if (player.dustTimer <= 0) {
+        spawnDust(player.x + player.w * 0.5 - player.facing * 8, player.y + player.h, 2, 45);
+        player.dustTimer = 0.18;
+      }
+      player.animTime += dt * (7 + (Math.abs(player.vx) / CONFIG.moveSpeed) * 6);
+    } else {
+      player.dustTimer = 0;
       player.animTime += dt * 2.4;
     }
   }
@@ -289,6 +392,7 @@
 
   function update(dt) {
     updatePlayer(dt);
+    updateDust(dt);
     updateCamera(dt);
     updateHud();
   }
@@ -524,13 +628,36 @@
     ctx.restore();
   }
 
+  function drawDust() {
+    ctx.save();
+    for (const p of dustParticles) {
+      const alpha = Math.max(0, 1 - p.life / p.maxLife) * 0.48;
+      ctx.fillStyle = `rgba(235, 224, 202, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x - camera.x, p.y, p.radius * (1 - (p.life / p.maxLife) * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawPlayer() {
     const px = Math.round(player.x - camera.x);
     const py = Math.round(player.y);
     const cx = px + player.w * 0.5;
-    const isMoving = Math.abs(player.vx) > 12 && player.grounded;
-    const bob = isMoving ? Math.sin(player.animTime) * 2.5 : Math.sin(player.animTime) * 0.8;
-    const legSwing = isMoving ? Math.sin(player.animTime) * 6 : 0;
+    const isMoving = player.state === "run";
+    const bob = isMoving
+      ? Math.abs(Math.sin(player.animTime)) * -3
+      : player.state === "idle"
+      ? Math.sin(player.animTime) * 1.1
+      : 0;
+    const legSwing = isMoving
+      ? Math.sin(player.animTime) * 6.5
+      : player.state === "jump"
+      ? 4
+      : player.state === "fall"
+      ? -3
+      : 0;
+    const lean = isMoving ? clamp(player.vx / CONFIG.moveSpeed, -1, 1) * 0.08 * player.facing : 0;
 
     ctx.save();
 
@@ -538,35 +665,45 @@
     if (player.grounded) {
       ctx.fillStyle = "rgba(44, 30, 18, 0.25)";
       ctx.beginPath();
-      ctx.ellipse(cx, py + player.h, 16, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, py + player.h, 16 * player.scaleX, 4.5, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.translate(cx, py + bob);
-    ctx.scale(player.facing, 1);
+    // Pivot at player's feet for natural squash & stretch
+    ctx.translate(cx, py + player.h + bob);
+    ctx.scale(player.facing * player.scaleX, player.scaleY);
+    ctx.rotate(lean);
+    ctx.translate(0, -player.h);
 
     // Boots / legs
     ctx.fillStyle = "#3f2e22";
-    ctx.fillRect(-9 + legSwing * 0.6, 39, 7, 15);
-    ctx.fillRect(2 - legSwing * 0.6, 39, 7, 15);
+    ctx.fillRect(-9 + legSwing * 0.65, 39, 7, 15);
+    ctx.fillRect(2 - legSwing * 0.65, 39, 7, 15);
 
     // Cream tunic
     ctx.fillStyle = PALETTE.playerTunic;
     ctx.fillRect(-10, 18, 20, 23);
 
-    // Renaissance terracotta cloak
+    // Renaissance terracotta cloak with dynamic sway
     ctx.fillStyle = PALETTE.playerCloak;
     ctx.beginPath();
     ctx.moveTo(-12, 17);
     ctx.lineTo(10, 17);
     ctx.lineTo(12, 37);
-    ctx.lineTo(-14, 41);
+    ctx.lineTo(-14 - player.cloakSway, 41);
     ctx.closePath();
     ctx.fill();
 
     // Cloak trim & brass clasp
     ctx.fillStyle = PALETTE.playerCloakShade;
-    ctx.fillRect(-14, 36, 12, 5);
+    ctx.beginPath();
+    ctx.moveTo(-13 - player.cloakSway * 0.85, 36);
+    ctx.lineTo(-1, 36);
+    ctx.lineTo(-1, 41);
+    ctx.lineTo(-14 - player.cloakSway, 41);
+    ctx.closePath();
+    ctx.fill();
+
     ctx.fillStyle = PALETTE.brassLight;
     ctx.beginPath();
     ctx.arc(5, 22, 3, 0, Math.PI * 2);
@@ -612,6 +749,7 @@
       drawPlatform(plat);
     }
 
+    drawDust();
     drawPlayer();
   }
 
