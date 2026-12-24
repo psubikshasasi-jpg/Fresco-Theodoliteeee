@@ -347,6 +347,10 @@
     welcomeTimer = 5.0;
     alignmentFlash = 0;
     sparkParticles.length = 0;
+    input.left = false;
+    input.right = false;
+    input.jumpHeld = false;
+    input.jumpBufferTimer = 0;
     if (pauseBtn) {
       pauseBtn.textContent = "Pause";
       pauseBtn.setAttribute("aria-pressed", "false");
@@ -1564,26 +1568,7 @@
       ctx.fillText("Move, jump, and align the theodolite to cross to the sunlit door.", CONFIG.logicalWidth * 0.5, 74);
     }
 
-    // Level Complete overlay
-    if (levelComplete) {
-      ctx.fillStyle = "rgba(28, 20, 14, 0.62)";
-      ctx.fillRect(0, 0, CONFIG.logicalWidth, CONFIG.logicalHeight);
-      ctx.fillStyle = "rgba(44, 32, 23, 0.96)";
-      ctx.fillRect(CONFIG.logicalWidth * 0.5 - 230, CONFIG.logicalHeight * 0.5 - 88, 460, 176);
-      ctx.strokeStyle = PALETTE.brassLight;
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(CONFIG.logicalWidth * 0.5 - 230, CONFIG.logicalHeight * 0.5 - 88, 460, 176);
-      ctx.fillStyle = "#f7e7bf";
-      ctx.font = "bold 26px Georgia, serif";
-      ctx.fillText("The Calm Scaffold Complete!", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 - 36);
-      ctx.fillStyle = "#8ce8dd";
-      ctx.font = "15px Georgia, serif";
-      ctx.fillText(`Completed in ${levelTime.toFixed(1)}s`, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 + 4);
-      ctx.fillStyle = "#d9be8b";
-      ctx.font = "14px Georgia, serif";
-      ctx.fillText("Press R or click Reset Surveyor to replay.", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 + 42);
-    }
-
+    // Level Complete state is presented via the HTML Renaissance modal overlay
     ctx.restore();
   }
 
