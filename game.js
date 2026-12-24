@@ -171,6 +171,50 @@
         { x: 1150, y: 550, w: 0, maxW: 135, h: 12, startDelay: 12.0, spreadRate: 11 },
       ],
     },
+    {
+      name: "Level 3: The Multi-Node Dome",
+      subtitle: "Level 3 • The Multi-Node Dome",
+      worldWidth: 2650,
+      spawn: { x: 85, y: 495 },
+      exitDoor: { x: 2475, y: 472, w: 58, h: 88 },
+      platforms: [
+        // Starting nave pier
+        { x: 0, y: 560, w: 260, h: 160, style: "pier" },
+        // Floating scaffold ascent to first theodolite
+        { x: 325, y: 510, w: 135, h: 20, style: "timber" },
+        { x: 520, y: 470, w: 145, h: 28, style: "cornice" },
+        // First theodolite pier
+        { x: 730, y: 560, w: 185, h: 160, style: "pier" },
+        // Chasm spanned by bridge3a -> central crumbling & floating gallery
+        { x: 1120, y: 560, w: 150, h: 160, style: "pier" },
+        { x: 1320, y: 505, w: 110, h: 24, style: "crumble" },
+        { x: 1480, y: 455, w: 145, h: 20, style: "timber" },
+        // Second theodolite pier
+        { x: 1685, y: 560, w: 170, h: 160, style: "pier" },
+        // Third theodolite floating platform across bridge3b
+        { x: 2045, y: 560, w: 155, h: 160, style: "pier" },
+        // Grand exit sanctuary across bridge3c (requires all 3 nodes!)
+        { x: 2405, y: 560, w: 245, h: 160, style: "pier" },
+      ],
+      targetNodes: [
+        { id: "node3a", x: 1185, y: 375, r: 22 },
+        { id: "node3b", x: 2110, y: 365, r: 22 },
+        { id: "node3c", x: 2470, y: 370, r: 22 },
+      ],
+      bridges: [
+        { id: "bridge3a", nodeId: "node3a", x: 915, y: 552, w: 205, h: 18 },
+        { id: "bridge3b", requiredNodes: ["node3a", "node3b"], x: 1855, y: 552, w: 190, h: 18 },
+        { id: "bridge3c", requiredNodes: ["node3a", "node3b", "node3c"], x: 2200, y: 552, w: 205, h: 18 },
+      ],
+      theodolites: [
+        { id: "theo3a", x: 855, y: 560, pivotOffsetY: -44, angle: -0.98, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node3a", beamLength: 560 },
+        { id: "theo3b", x: 1775, y: 560, pivotOffsetY: -44, angle: -0.95, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node3b", beamLength: 560 },
+        { id: "theo3c", x: 2125, y: 560, pivotOffsetY: -44, angle: -0.92, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node3c", beamLength: 520 },
+      ],
+      plasterHazards: [
+        { x: 0, y: 550, w: 0, maxW: 235, h: 12, startDelay: 5.5, spreadRate: 13 },
+      ],
+    },
   ];
 
   const player = {
@@ -1006,7 +1050,7 @@
           nextLevelNotice.textContent =
             currentLevelIndex < LEVEL_DEFS.length - 1
               ? `Proceed to Level ${currentLevelIndex + 2}!`
-              : "Level 3 is coming next — replay Level 2 to beat your time!";
+              : "All 3 levels complete! Replay any time to beat your best run.";
         }
       }
     }
