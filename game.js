@@ -68,6 +68,9 @@
   const pauseOverlay = document.getElementById("pauseOverlay");
   const resumeBtn = document.getElementById("resumeBtn");
   const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+  const loseOverlay = document.getElementById("loseOverlay");
+  const loseReason = document.getElementById("loseReason");
+  const loseRetryBtn = document.getElementById("loseRetryBtn");
   const completeOverlay = document.getElementById("completeOverlay");
   const finalTime = document.getElementById("finalTime");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
@@ -85,11 +88,13 @@
   let nearbyTheodolite = null;
   let currentLevelIndex = 0;
   let isPaused = false;
+  let gameOver = false;
   let levelComplete = false;
   let levelTime = 0;
   let welcomeTimer = 6.5;
   let alignmentFlash = 0;
   const sparkParticles = [];
+  const plasterHazards = [];
 
   const SPAWN = { x: 110, y: 495 };
 
@@ -160,6 +165,10 @@
       theodolites: [
         { id: "theo2a", x: 860, y: 560, pivotOffsetY: -44, angle: -1.0, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node2a", beamLength: 560 },
         { id: "theo2b", x: 1735, y: 560, pivotOffsetY: -44, angle: -0.95, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node2b", beamLength: 480 },
+      ],
+      plasterHazards: [
+        { x: 0, y: 550, w: 0, maxW: 255, h: 12, startDelay: 4.5, spreadRate: 14 },
+        { x: 1150, y: 550, w: 0, maxW: 135, h: 12, startDelay: 12.0, spreadRate: 11 },
       ],
     },
   ];
@@ -399,8 +408,74 @@
       theodolites.push({ ...t, startAngle: t.angle, aligned: false, proximity: 0 });
     }
 
+    plasterHazards.length = 0;
+    if (Array.isArray(def.plasterHazards)) {
+      for (const h of def.plasterHazards) {
+        plasterHazards.push({ ...h, w: 0, elapsed: 0, active: false });
+      }
+    }
+
     if (levelLabel) levelLabel.textContent = def.subtitle;
     resetPlayer();
+  }
+
+  function triggerLose(message) {
+    if (gameOver || levelComplete) return;
+    gameOver = true;
+    activeTheodolite = null;
+    player.vx = 0;
+    if (loseReason) loseReason.textContent = message;
+    if (loseOverlay) loseOverlay.classList.remove("hidden");
+  }
+
+  function updatePlasterHazards(dt) {
+    for (const h of plasterHazards) {
+      h.elapsed += dt;
+      if (h.elapsed >= h.startDelay) {
+        h.active = true;
+        h.w = Math.min(h.maxW, h.w + h.spreadRate * dt);
+      }
+      if (h.active && h.w > 12) {
+        const box = { x: h.x, y: h.y, w: h.w, h: h.h };
+        if (rectsOverlap(player, box)) {
+          triggerLose("Caught in drying lime plaster — stay ahead of the crust!");
+        }
+      }
+    }
+  }
+
+  function drawPlasterHazards() {
+    for (const h of plasterHazards) {
+      const x = Math.round(h.x - camera.x);
+      const y = Math.round(h.y);
+      if (x + h.maxW < -40 || x > CONFIG.logicalWidth + 40) continue;
+
+      ctx.save();
+      if (!h.active) {
+        // Subtle pulsing warning indicator before plaster begins spreading
+        const warnAlpha = 0.25 + Math.abs(Math.sin(levelTime * 4)) * 0.35;
+        ctx.fillStyle = `rgba(235, 224, 198, ${warnAlpha.toFixed(2)})`;
+        ctx.fillRect(x, y + 6, 34, 6);
+        ctx.restore();
+        continue;
+      }
+
+      // Spreading lime-chalk crust
+      ctx.fillStyle = "#efe8d8";
+      ctx.fillRect(x, y, h.w, h.h);
+      ctx.fillStyle = "#d96b43";
+      ctx.fillRect(x + h.w - 6, y, 6, h.h);
+      ctx.strokeStyle = "#9d8b6c";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, h.w, h.h);
+
+      // Small warning icon near leading edge
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillStyle = "#ffcf70";
+      ctx.textAlign = "center";
+      ctx.fillText("⚠", x + h.w, y - 6);
+      ctx.restore();
+    }
   }
 
   function updateCrumblePlatforms(dt) {
@@ -487,11 +562,18 @@
   function resetPlayer() {
     activeTheodolite = null;
     isPaused = false;
+    gameOver = false;
     levelComplete = false;
     levelTime = 0;
     welcomeTimer = 5.0;
     alignmentFlash = 0;
     sparkParticles.length = 0;
+    if (loseOverlay) loseOverlay.classList.add("hidden");
+    for (const h of plasterHazards) {
+      h.w = 0;
+      h.elapsed = 0;
+      h.active = false;
+    }
     input.left = false;
     input.right = false;
     input.jumpHeld = false;
@@ -901,8 +983,9 @@
     }
     updateTheodolites(dt);
     updateCrumblePlatforms(dt);
+    updatePlasterHazards(dt);
     updateSparks(dt);
-    if (!levelComplete) {
+    if (!levelComplete && !gameOver) {
       levelTime += dt;
       updatePlayer(dt);
       if (rectsOverlap(player, exitDoor)) {
@@ -1794,6 +1877,7 @@
       drawPlatform(plat);
     }
 
+    drawPlasterHazards();
     drawExitDoor();
     drawTargetNodes();
     drawTheodolites();
@@ -1830,6 +1914,7 @@
     if (restartBtn) restartBtn.addEventListener("click", resetPlayer);
     if (pauseRestartBtn) pauseRestartBtn.addEventListener("click", resetPlayer);
     if (replayBtn) replayBtn.addEventListener("click", resetPlayer);
+    if (loseRetryBtn) loseRetryBtn.addEventListener("click", resetPlayer);
     if (nextLevelBtn) {
       nextLevelBtn.addEventListener("click", () => {
         if (currentLevelIndex < LEVEL_DEFS.length - 1) {
