@@ -69,7 +69,10 @@
   let activeTheodolite = null;
   let nearbyTheodolite = null;
   let levelComplete = false;
+  let levelTime = 0;
   let welcomeTimer = 6.5;
+  let alignmentFlash = 0;
+  const sparkParticles = [];
 
   const SPAWN = { x: 110, y: 495 };
 
@@ -233,10 +236,42 @@
     }
   }
 
+  function spawnAlignmentBurst(x, y, count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const speed = 75 + Math.random() * 145;
+      sparkParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 2.2 + Math.random() * 2.4,
+        life: 0,
+        maxLife: 0.45 + Math.random() * 0.3,
+        color: i % 2 === 0 ? "#8cfaf0" : "#f7e3a2",
+      });
+    }
+  }
+
+  function updateSparks(dt) {
+    for (let i = sparkParticles.length - 1; i >= 0; i -= 1) {
+      const s = sparkParticles[i];
+      s.life += dt;
+      if (s.life >= s.maxLife) {
+        sparkParticles.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 0.94;
+      s.vy *= 0.94;
+    }
+  }
+
   function getSolidPlatforms() {
     const solids = platforms.slice();
     for (const b of bridges) {
-      if (b.progress >= 0.65) {
+      if (b.progress >= 0.55) {
         solids.push(b);
       }
     }
@@ -273,7 +308,10 @@
   function resetPlayer() {
     activeTheodolite = null;
     levelComplete = false;
+    levelTime = 0;
     welcomeTimer = 5.0;
+    alignmentFlash = 0;
+    sparkParticles.length = 0;
     player.x = SPAWN.x;
     player.y = SPAWN.y;
     player.vx = 0;
@@ -380,6 +418,7 @@
       const pivotY = t.y + t.pivotOffsetY;
       const dirX = Math.cos(t.angle);
       const dirY = Math.sin(t.angle);
+      const wasAligned = t.aligned;
 
       t.aligned = false;
       t.hitDist = t.beamLength;
@@ -391,15 +430,19 @@
         const distToTarget = Math.hypot(toX, toY);
         const targetAngle = Math.atan2(toY, toX);
         const angleDiff = Math.abs(t.angle - targetAngle);
+        t.proximity = clamp(1 - angleDiff / 0.35, 0, 1);
 
         // Generous alignment tolerance so the mechanic feels crisp & rewarding
-        if (angleDiff < 0.055 && distToTarget <= t.beamLength + 40) {
+        if (angleDiff < 0.06 && distToTarget <= t.beamLength + 40) {
           t.aligned = true;
           t.hitDist = distToTarget;
           target.lit = true;
-          // Gently snap beam visually toward target center when aligned
           t.beamEndX = target.x;
           t.beamEndY = target.y;
+          if (!wasAligned) {
+            alignmentFlash = 1;
+            spawnAlignmentBurst(target.x, target.y, 18);
+          }
           continue;
         }
       }
@@ -608,14 +651,19 @@
     if (welcomeTimer > 0) {
       welcomeTimer = Math.max(0, welcomeTimer - dt);
     }
+    if (alignmentFlash > 0) {
+      alignmentFlash = Math.max(0, alignmentFlash - dt * 1.8);
+    }
     updateTheodolites(dt);
+    updateSparks(dt);
     if (!levelComplete) {
+      levelTime += dt;
       updatePlayer(dt);
       if (rectsOverlap(player, exitDoor)) {
         levelComplete = true;
         activeTheodolite = null;
         player.vx = 0;
-        spawnDust(exitDoor.x + exitDoor.w * 0.5, exitDoor.y + exitDoor.h, 12, 140);
+        spawnAlignmentBurst(exitDoor.x + exitDoor.w * 0.5, exitDoor.y + exitDoor.h * 0.45, 22);
       }
     }
     updateDust(dt);
@@ -1347,8 +1395,50 @@
     ctx.restore();
   }
 
+  function drawSparks() {
+    ctx.save();
+    for (const s of sparkParticles) {
+      const alpha = Math.max(0, 1 - s.life / s.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      ctx.arc(s.x - camera.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawTutorialOverlay() {
     ctx.save();
+
+    // Soft celebratory flash when the laser locks onto the target
+    if (alignmentFlash > 0) {
+      ctx.fillStyle = `rgba(140, 248, 235, ${(alignmentFlash * 0.14).toFixed(3)})`;
+      ctx.fillRect(0, 0, CONFIG.logicalWidth, CONFIG.logicalHeight);
+    }
+
+    // Compact puzzle checklist in top-left corner
+    const aligned = theodolites.some((t) => t.aligned);
+    const crossed = player.x >= 1220;
+    const steps = [
+      { done: player.x > 820, text: "Reach the theodolite" },
+      { done: aligned, text: "Press E & align laser to target" },
+      { done: crossed, text: "Cross the laser viaduct" },
+      { done: levelComplete, text: "Enter the sunlit exit" },
+    ];
+    ctx.fillStyle = "rgba(38, 27, 20, 0.78)";
+    ctx.fillRect(16, 16, 232, 94);
+    ctx.strokeStyle = "rgba(183, 141, 75, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(16, 16, 232, 94);
+    ctx.font = "12px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < steps.length; i += 1) {
+      const st = steps[i];
+      ctx.fillStyle = st.done ? "#8ce8dd" : "#d9be8b";
+      ctx.fillText(`${st.done ? "✓" : "○"}  ${st.text}`, 28, 34 + i * 20);
+    }
 
     // Diegetic in-world signposts along Level 1
     const hints = [
@@ -1395,16 +1485,19 @@
       ctx.fillStyle = "rgba(28, 20, 14, 0.62)";
       ctx.fillRect(0, 0, CONFIG.logicalWidth, CONFIG.logicalHeight);
       ctx.fillStyle = "rgba(44, 32, 23, 0.96)";
-      ctx.fillRect(CONFIG.logicalWidth * 0.5 - 220, CONFIG.logicalHeight * 0.5 - 78, 440, 156);
+      ctx.fillRect(CONFIG.logicalWidth * 0.5 - 230, CONFIG.logicalHeight * 0.5 - 88, 460, 176);
       ctx.strokeStyle = PALETTE.brassLight;
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(CONFIG.logicalWidth * 0.5 - 220, CONFIG.logicalHeight * 0.5 - 78, 440, 156);
+      ctx.strokeRect(CONFIG.logicalWidth * 0.5 - 230, CONFIG.logicalHeight * 0.5 - 88, 460, 176);
       ctx.fillStyle = "#f7e7bf";
       ctx.font = "bold 26px Georgia, serif";
-      ctx.fillText("The Calm Scaffold Complete!", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 - 24);
-      ctx.fillStyle = "#d9be8b";
+      ctx.fillText("The Calm Scaffold Complete!", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 - 36);
+      ctx.fillStyle = "#8ce8dd";
       ctx.font = "15px Georgia, serif";
-      ctx.fillText("Press R or click Reset Surveyor to replay.", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 + 22);
+      ctx.fillText(`Completed in ${levelTime.toFixed(1)}s`, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 + 4);
+      ctx.fillStyle = "#d9be8b";
+      ctx.font = "14px Georgia, serif";
+      ctx.fillText("Press R or click Reset Surveyor to replay.", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 + 42);
     }
 
     ctx.restore();
@@ -1432,6 +1525,7 @@
     drawTheodolites();
     drawDustMotes();
     drawDust();
+    drawSparks();
     drawPlayer();
     drawTutorialOverlay();
   }
