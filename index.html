@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fresco Theodolite</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <header class="hud-bar" aria-label="Game status">
+      <div class="title-group">
+        <span class="ornament" aria-hidden="true">&#10022;</span>
+        <h1>Fresco Theodolite</h1>
+      </div>
+      <div class="hud-meta">
+        <span class="badge" id="statusBadge">Foundation Build</span>
+        <span class="coords" id="coordsReadout">X: 0 &nbsp; Y: 0</span>
+      </div>
+    </header>
+
+    <div class="canvas-frame">
+      <canvas id="gameCanvas" width="1280" height="720" aria-label="Fresco Theodolite game canvas">
+        Your browser does not support HTML5 Canvas.
+      </canvas>
+    </div>
+
+    <footer class="controls-bar">
+      <div class="key-hints">
+        <span><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Move</span>
+        <span><kbd>W</kbd> / <kbd>&uarr;</kbd> / <kbd>Space</kbd> Jump</span>
+        <span><kbd>R</kbd> Reset Position</span>
+      </div>
+      <button type="button" id="resetBtn" class="btn-brass">Reset Surveyor</button>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
