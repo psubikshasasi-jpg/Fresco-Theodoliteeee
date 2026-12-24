@@ -325,8 +325,31 @@
   let lastTimestamp = 0;
 
   // ---------------------------------------------------------------------------
-  // Utility & Input Functions
+  // Utility, Audio & Input Functions
   // ---------------------------------------------------------------------------
+  let audioCtx = null;
+
+  function playTone(freq, duration, type = "sine", volume = 0.06) {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!audioCtx) audioCtx = new AudioContextClass();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch {
+      // Ignore audio errors if blocked by browser autoplay policy
+    }
+  }
+
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
   }
@@ -776,6 +799,8 @@
           if (!wasAligned) {
             alignmentFlash = 1;
             spawnAlignmentBurst(target.x, target.y, 18);
+            playTone(587.33, 0.22, "triangle", 0.07); // D5 lock chime
+            setTimeout(() => playTone(880, 0.32, "sine", 0.05), 80); // A5 harmonic
           }
           continue;
         }
@@ -977,6 +1002,12 @@
     if (objectiveText) {
       if (levelComplete) {
         objectiveText.textContent = "Complete!";
+      } else if (targetNodes.length > 1) {
+        const litCount = targetNodes.filter((n) => n.lit).length;
+        objectiveText.textContent =
+          litCount === targetNodes.length
+            ? "All nodes lit • Enter exit!"
+            : `Align nodes (${litCount}/${targetNodes.length})`;
       } else if (aligned) {
         objectiveText.textContent = "Cross viaduct & enter exit";
       } else if (activeTheodolite) {
@@ -1651,6 +1682,28 @@
     }
   }
 
+  function drawNodeConnections() {
+    if (targetNodes.length < 2) return;
+    ctx.save();
+    for (let i = 0; i < targetNodes.length - 1; i += 1) {
+      const a = targetNodes[i];
+      const b = targetNodes[i + 1];
+      if (!a.lit || !b.lit) continue;
+      const ax = a.x - camera.x;
+      const bx = b.x - camera.x;
+      ctx.strokeStyle = "rgba(123, 232, 220, 0.36)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(ax, a.y);
+      ctx.quadraticCurveTo((ax + bx) * 0.5, Math.min(a.y, b.y) - 55, bx, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(247, 231, 191, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawTargetNodes() {
     for (const n of targetNodes) {
       const x = Math.round(n.x - camera.x);
@@ -1936,6 +1989,7 @@
 
     drawPlasterHazards();
     drawExitDoor();
+    drawNodeConnections();
     drawTargetNodes();
     drawTheodolites();
     drawDustMotes();
