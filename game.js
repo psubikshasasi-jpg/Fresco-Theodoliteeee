@@ -155,7 +155,7 @@
       ],
       bridges: [
         { id: "bridge2a", nodeId: "node2a", x: 930, y: 552, w: 220, h: 18 },
-        { id: "bridge2b", nodeId: "node2b", x: 1800, y: 552, w: 110, h: 18 },
+        { id: "bridge2b", requiredNodes: ["node2a", "node2b"], x: 1800, y: 552, w: 110, h: 18 },
       ],
       theodolites: [
         { id: "theo2a", x: 860, y: 560, pivotOffsetY: -44, angle: -1.0, minAngle: -1.35, maxAngle: 0.2, targetNodeId: "node2a", beamLength: 560 },
@@ -661,8 +661,14 @@
 
     // Animate temporary mosaic bridges based on linked target nodes
     for (const b of bridges) {
-      const node = targetNodes.find((n) => n.id === b.nodeId);
-      b.active = Boolean(node && node.lit);
+      if (Array.isArray(b.requiredNodes) && b.requiredNodes.length > 0) {
+        b.active = b.requiredNodes.every((id) =>
+          targetNodes.some((n) => n.id === id && n.lit)
+        );
+      } else {
+        const node = targetNodes.find((n) => n.id === b.nodeId);
+        b.active = Boolean(node && node.lit);
+      }
       const targetProgress = b.active ? 1 : 0;
       const speed = b.active ? 2.4 : 1.6;
       if (b.progress < targetProgress) {
@@ -1251,6 +1257,18 @@
       ctx.strokeStyle = "#4d3522";
       ctx.lineWidth = 2;
       ctx.strokeRect(sx, y, plat.w, plat.h);
+      if (plat.crumbling) {
+        const label = `${Math.max(0, plat.crumbleTimer).toFixed(1)}s`;
+        ctx.font = "bold 12px Courier New, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#241811";
+        ctx.fillRect(sx + plat.w * 0.5 - 22, y - 24, 44, 18);
+        ctx.strokeStyle = ratio < 0.35 ? "#ff7b54" : "#f0c27b";
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(sx + plat.w * 0.5 - 22, y - 24, 44, 18);
+        ctx.fillStyle = ratio < 0.35 ? "#ff9b7a" : "#f7e7bf";
+        ctx.fillText(label, sx + plat.w * 0.5, y - 11);
+      }
       ctx.restore();
       return;
     }
