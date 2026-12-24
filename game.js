@@ -994,7 +994,20 @@
         player.vx = 0;
         spawnAlignmentBurst(exitDoor.x + exitDoor.w * 0.5, exitDoor.y + exitDoor.h * 0.45, 22);
         if (finalTime) finalTime.textContent = formatTimer(levelTime);
-        if (completeOverlay) completeOverlay.classList.remove("hidden");
+        if (completeOverlay) {
+          const heading = completeOverlay.querySelector("h2");
+          const sub = completeOverlay.querySelector(".modal-subtitle");
+          const def = LEVEL_DEFS[currentLevelIndex];
+          if (heading) heading.textContent = `Level ${currentLevelIndex + 1} Complete!`;
+          if (sub && def) sub.textContent = `${def.name.replace(/^Level \d+:\s*/, "")} • Mastery Achieved`;
+          completeOverlay.classList.remove("hidden");
+        }
+        if (nextLevelNotice) {
+          nextLevelNotice.textContent =
+            currentLevelIndex < LEVEL_DEFS.length - 1
+              ? `Proceed to Level ${currentLevelIndex + 2}!`
+              : "Level 3 is coming next — replay Level 2 to beat your time!";
+        }
       }
     }
     updateDust(dt);
