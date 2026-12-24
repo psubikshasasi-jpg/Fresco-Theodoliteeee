@@ -57,7 +57,21 @@
   const ctx = canvas.getContext("2d");
   const coordsReadout = document.getElementById("coordsReadout");
   const statusBadge = document.getElementById("statusBadge");
-  const resetBtn = document.getElementById("resetBtn");
+  const objectiveText = document.getElementById("objectiveText");
+  const progressPct = document.getElementById("progressPct");
+  const progressBar = document.getElementById("progressBar");
+  const progressFill = document.getElementById("progressFill");
+  const timerReadout = document.getElementById("timerReadout");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+  const completeOverlay = document.getElementById("completeOverlay");
+  const finalTime = document.getElementById("finalTime");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const nextLevelNotice = document.getElementById("nextLevelNotice");
+  const replayBtn = document.getElementById("replayBtn");
 
   const input = {
     left: false,
@@ -68,6 +82,7 @@
 
   let activeTheodolite = null;
   let nearbyTheodolite = null;
+  let isPaused = false;
   let levelComplete = false;
   let levelTime = 0;
   let welcomeTimer = 6.5;
