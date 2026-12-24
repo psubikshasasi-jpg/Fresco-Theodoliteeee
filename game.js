@@ -7,7 +7,7 @@
   const CONFIG = {
     logicalWidth: 1280,
     logicalHeight: 720,
-    worldWidth: 2200,
+    worldWidth: 1600,
     worldHeight: 720,
     gravity: 1650,
     maxFallSpeed: 980,
@@ -68,8 +68,18 @@
 
   let activeTheodolite = null;
   let nearbyTheodolite = null;
+  let levelComplete = false;
+  let welcomeTimer = 6.5;
 
-  const SPAWN = { x: 130, y: 455 };
+  const SPAWN = { x: 110, y: 495 };
+
+  // Exit doorway at the end of Level 1: "The Calm Scaffold"
+  const exitDoor = {
+    x: 1410,
+    y: 472,
+    w: 58,
+    h: 88,
+  };
 
   const player = {
     x: SPAWN.x,
@@ -97,87 +107,53 @@
     y: 0,
   };
 
-  // Playable Renaissance dome scaffold layout with varied heights, gaps, and deep chasms
+  // Level 1: "The Calm Scaffold" — calm, beginner-friendly layout
   const platforms = [
-    // Starting portico pier
-    { x: 0, y: 585, w: 300, h: 150, style: "pier" },
-    { x: 80, y: 525, w: 140, h: 26, style: "cornice" },
+    // Starting stone terrace
+    { x: 0, y: 560, w: 360, h: 160, style: "pier" },
+    // Gentle stepping stones teaching jumping
+    { x: 420, y: 520, w: 170, h: 30, style: "stone" },
+    { x: 645, y: 480, w: 170, h: 30, style: "cornice" },
 
-    // First chasm crossing: elevated stone cornice & wooden scaffold deck
-    { x: 380, y: 500, w: 165, h: 28, style: "stone" },
-    { x: 615, y: 445, w: 185, h: 20, style: "timber" },
+    // Theodolite overlook terrace before the single small chasm
+    { x: 870, y: 560, w: 190, h: 160, style: "pier" },
 
-    // Central nave pier & high balcony (puzzle vantage point)
-    { x: 870, y: 575, w: 290, h: 160, style: "pier" },
-    { x: 895, y: 375, w: 230, h: 30, style: "cornice" },
-    { x: 1030, y: 475, w: 110, h: 24, style: "stone" },
-
-    // Mid-air scaffold bridge over deep chasm
-    { x: 1245, y: 415, w: 160, h: 20, style: "timber" },
-    { x: 1465, y: 350, w: 205, h: 30, style: "cornice" },
-    { x: 1495, y: 520, w: 145, h: 24, style: "stone" },
-
-    // Far eastern gallery pier
-    { x: 1750, y: 465, w: 140, h: 20, style: "timber" },
-    { x: 1920, y: 565, w: 280, h: 170, style: "pier" },
-    { x: 1970, y: 495, w: 170, h: 28, style: "cornice" },
+    // Far exit terrace across the small chasm (spanned by bridge1)
+    { x: 1245, y: 560, w: 355, h: 160, style: "pier" },
   ];
 
-  // Interactive plaster-mosaic target nodes illuminated by theodolite beams
+  // One laser target node across the small chasm
   const targetNodes = [
-    { id: "node1", x: 540, y: 400, r: 22, lit: false, pulse: 0 },
-    { id: "node2", x: 1470, y: 290, r: 22, lit: false, pulse: 0 },
+    { id: "node1", x: 1310, y: 395, r: 22, lit: false, pulse: 0 },
   ];
 
-  // Temporary glowing mosaic bridges activated when their linked target node is aligned
+  // One temporary mosaic bridge spanning the small chasm
   const bridges = [
     {
       id: "bridge1",
       nodeId: "node1",
-      x: 300,
-      y: 575,
-      w: 170,
-      h: 18,
-      progress: 0,
-      active: false,
-    },
-    {
-      id: "bridge2",
-      nodeId: "node2",
-      x: 1160,
-      y: 555,
-      w: 320,
+      x: 1060,
+      y: 552,
+      w: 185,
       h: 18,
       progress: 0,
       active: false,
     },
   ];
 
-  // Interactive brass theodolite surveying devices
+  // One interactive brass theodolite device
   const theodolites = [
     {
       id: "theo1",
-      x: 245,
-      y: 585, // base sits on platform surface
+      x: 990,
+      y: 560,
       pivotOffsetY: -44,
-      angle: -0.68,
+      angle: -0.95,
       minAngle: -1.35,
-      maxAngle: 0.25,
+      maxAngle: 0.2,
       targetNodeId: "node1",
       aligned: false,
-      beamLength: 620,
-    },
-    {
-      id: "theo2",
-      x: 1095,
-      y: 575,
-      pivotOffsetY: -44,
-      angle: -0.25,
-      minAngle: -1.35,
-      maxAngle: 0.25,
-      targetNodeId: "node2",
-      aligned: false,
-      beamLength: 680,
+      beamLength: 560,
     },
   ];
 
@@ -296,6 +272,8 @@
 
   function resetPlayer() {
     activeTheodolite = null;
+    levelComplete = false;
+    welcomeTimer = 5.0;
     player.x = SPAWN.x;
     player.y = SPAWN.y;
     player.vx = 0;
@@ -310,6 +288,17 @@
     player.cloakSway = 0;
     input.jumpBufferTimer = 0;
     dustParticles.length = 0;
+    for (const t of theodolites) {
+      t.angle = -0.95;
+      t.aligned = false;
+    }
+    for (const n of targetNodes) {
+      n.lit = false;
+    }
+    for (const b of bridges) {
+      b.progress = 0;
+      b.active = false;
+    }
   }
 
   function handleKeyDown(event) {
@@ -591,13 +580,17 @@
       coordsReadout.textContent = `X: ${Math.round(player.x)}   Y: ${Math.round(player.y)}`;
     }
     if (statusBadge) {
-      const litCount = targetNodes.filter((n) => n.lit).length;
-      if (activeTheodolite) {
+      if (levelComplete) {
+        statusBadge.textContent = "Level 1 Complete!";
+      } else if (activeTheodolite) {
         statusBadge.textContent = activeTheodolite.aligned
           ? "Sight Locked!"
           : "Sighting Mode";
       } else {
-        statusBadge.textContent = `Nodes Aligned: ${litCount}/${targetNodes.length}`;
+        const aligned = theodolites.some((t) => t.aligned);
+        statusBadge.textContent = aligned
+          ? "Bridge Active • Enter Door"
+          : "Level 1: The Calm Scaffold";
       }
     }
   }
@@ -612,8 +605,19 @@
   }
 
   function update(dt) {
+    if (welcomeTimer > 0) {
+      welcomeTimer = Math.max(0, welcomeTimer - dt);
+    }
     updateTheodolites(dt);
-    updatePlayer(dt);
+    if (!levelComplete) {
+      updatePlayer(dt);
+      if (rectsOverlap(player, exitDoor)) {
+        levelComplete = true;
+        activeTheodolite = null;
+        player.vx = 0;
+        spawnDust(exitDoor.x + exitDoor.w * 0.5, exitDoor.y + exitDoor.h, 12, 140);
+      }
+    }
     updateDust(dt);
     updateDustMotes(dt);
     updateCamera(dt);
@@ -1295,6 +1299,117 @@
     }
   }
 
+  function drawExitDoor() {
+    const x = Math.round(exitDoor.x - camera.x);
+    const y = Math.round(exitDoor.y);
+    const w = exitDoor.w;
+    const h = exitDoor.h;
+    if (x + w < -40 || x > CONFIG.logicalWidth + 40) return;
+
+    ctx.save();
+    // Warm sanctuary glow behind the archway
+    const glow = ctx.createRadialGradient(x + w * 0.5, y + h * 0.45, 8, x + w * 0.5, y + h * 0.45, 68);
+    glow.addColorStop(0, "rgba(255, 232, 160, 0.55)");
+    glow.addColorStop(1, "rgba(255, 232, 160, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x + w * 0.5, y + h * 0.45, 68, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone archway frame
+    ctx.fillStyle = "#5b4832";
+    ctx.beginPath();
+    ctx.arc(x + w * 0.5, y + 28, w * 0.5 + 8, Math.PI, 0, false);
+    ctx.lineTo(x + w + 8, y + h);
+    ctx.lineTo(x - 8, y + h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Golden portal interior
+    ctx.fillStyle = "#e8c477";
+    ctx.beginPath();
+    ctx.arc(x + w * 0.5, y + 28, w * 0.5 - 2, Math.PI, 0, false);
+    ctx.lineTo(x + w - 2, y + h);
+    ctx.lineTo(x + 2, y + h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner recessed dark wood trim
+    ctx.strokeStyle = "#8a6232";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Exit label above arch
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.fillStyle = "#f3e6cc";
+    ctx.textAlign = "center";
+    ctx.fillText("EXIT", x + w * 0.5, y - 16);
+    ctx.restore();
+  }
+
+  function drawTutorialOverlay() {
+    ctx.save();
+
+    // Diegetic in-world signposts along Level 1
+    const hints = [
+      { x: 185, y: 455, text: "A / D to Walk" },
+      { x: 505, y: 445, text: "Space to Jump" },
+      { x: 965, y: 455, text: "Press E • Align with Node" },
+      { x: 1330, y: 445, text: "Cross & Enter Exit" },
+    ];
+    ctx.font = "bold 13px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const h of hints) {
+      const sx = h.x - camera.x;
+      if (sx < -120 || sx > CONFIG.logicalWidth + 120) continue;
+      const tw = ctx.measureText(h.text).width + 18;
+      ctx.fillStyle = "rgba(40, 29, 22, 0.72)";
+      ctx.fillRect(sx - tw * 0.5, h.y - 13, tw, 26);
+      ctx.strokeStyle = "rgba(183, 141, 75, 0.65)";
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(sx - tw * 0.5, h.y - 13, tw, 26);
+      ctx.fillStyle = "#f3e6cc";
+      ctx.fillText(h.text, sx, h.y);
+    }
+
+    // Welcome banner fading smoothly after a few seconds
+    if (welcomeTimer > 0 && !levelComplete) {
+      const alpha = Math.min(1, welcomeTimer / 1.2);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(38, 27, 20, 0.84)";
+      ctx.fillRect(CONFIG.logicalWidth * 0.5 - 240, 26, 480, 68);
+      ctx.strokeStyle = PALETTE.brass;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CONFIG.logicalWidth * 0.5 - 240, 26, 480, 68);
+      ctx.fillStyle = "#f3e6cc";
+      ctx.font = "bold 20px Georgia, serif";
+      ctx.fillText("Level 1: The Calm Scaffold", CONFIG.logicalWidth * 0.5, 50);
+      ctx.fillStyle = "#d9be8b";
+      ctx.font = "13px Georgia, serif";
+      ctx.fillText("Move, jump, and align the theodolite to cross to the sunlit door.", CONFIG.logicalWidth * 0.5, 74);
+    }
+
+    // Level Complete overlay
+    if (levelComplete) {
+      ctx.fillStyle = "rgba(28, 20, 14, 0.62)";
+      ctx.fillRect(0, 0, CONFIG.logicalWidth, CONFIG.logicalHeight);
+      ctx.fillStyle = "rgba(44, 32, 23, 0.96)";
+      ctx.fillRect(CONFIG.logicalWidth * 0.5 - 220, CONFIG.logicalHeight * 0.5 - 78, 440, 156);
+      ctx.strokeStyle = PALETTE.brassLight;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(CONFIG.logicalWidth * 0.5 - 220, CONFIG.logicalHeight * 0.5 - 78, 440, 156);
+      ctx.fillStyle = "#f7e7bf";
+      ctx.font = "bold 26px Georgia, serif";
+      ctx.fillText("The Calm Scaffold Complete!", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 - 24);
+      ctx.fillStyle = "#d9be8b";
+      ctx.font = "15px Georgia, serif";
+      ctx.fillText("Press R or click Reset Surveyor to replay.", CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5 + 22);
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     drawSkyAndGrid();
     drawDistantDomes();
@@ -1312,11 +1427,13 @@
       drawPlatform(plat);
     }
 
+    drawExitDoor();
     drawTargetNodes();
     drawTheodolites();
     drawDustMotes();
     drawDust();
     drawPlayer();
+    drawTutorialOverlay();
   }
 
   // ---------------------------------------------------------------------------
