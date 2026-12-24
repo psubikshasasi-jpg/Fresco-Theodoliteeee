@@ -56,6 +56,7 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
   const coordsReadout = document.getElementById("coordsReadout");
+  const statusBadge = document.getElementById("statusBadge");
   const resetBtn = document.getElementById("resetBtn");
 
   const input = {
@@ -64,6 +65,9 @@
     jumpHeld: false,
     jumpBufferTimer: 0,
   };
+
+  let activeTheodolite = null;
+  let nearbyTheodolite = null;
 
   const SPAWN = { x: 130, y: 455 };
 
@@ -117,6 +121,64 @@
     { x: 1750, y: 465, w: 140, h: 20, style: "timber" },
     { x: 1920, y: 565, w: 280, h: 170, style: "pier" },
     { x: 1970, y: 495, w: 170, h: 28, style: "cornice" },
+  ];
+
+  // Interactive plaster-mosaic target nodes illuminated by theodolite beams
+  const targetNodes = [
+    { id: "node1", x: 540, y: 400, r: 22, lit: false, pulse: 0 },
+    { id: "node2", x: 1470, y: 290, r: 22, lit: false, pulse: 0 },
+  ];
+
+  // Temporary glowing mosaic bridges activated when their linked target node is aligned
+  const bridges = [
+    {
+      id: "bridge1",
+      nodeId: "node1",
+      x: 300,
+      y: 575,
+      w: 170,
+      h: 18,
+      progress: 0,
+      active: false,
+    },
+    {
+      id: "bridge2",
+      nodeId: "node2",
+      x: 1160,
+      y: 555,
+      w: 320,
+      h: 18,
+      progress: 0,
+      active: false,
+    },
+  ];
+
+  // Interactive brass theodolite surveying devices
+  const theodolites = [
+    {
+      id: "theo1",
+      x: 245,
+      y: 585, // base sits on platform surface
+      pivotOffsetY: -44,
+      angle: -0.68,
+      minAngle: -1.35,
+      maxAngle: 0.25,
+      targetNodeId: "node1",
+      aligned: false,
+      beamLength: 620,
+    },
+    {
+      id: "theo2",
+      x: 1095,
+      y: 575,
+      pivotOffsetY: -44,
+      angle: -0.25,
+      minAngle: -1.35,
+      maxAngle: 0.25,
+      targetNodeId: "node2",
+      aligned: false,
+      beamLength: 680,
+    },
   ];
 
   // Background dome arches & scaffolding towers (parallax layer)
@@ -195,7 +257,45 @@
     }
   }
 
+  function getSolidPlatforms() {
+    const solids = platforms.slice();
+    for (const b of bridges) {
+      if (b.progress >= 0.65) {
+        solids.push(b);
+      }
+    }
+    return solids;
+  }
+
+  function findNearbyTheodolite() {
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    let closest = null;
+    let bestDist = 78;
+    for (const t of theodolites) {
+      const dist = Math.hypot(px - t.x, py - (t.y - 24));
+      if (dist < bestDist) {
+        bestDist = dist;
+        closest = t;
+      }
+    }
+    return closest;
+  }
+
+  function toggleTheodoliteInteraction() {
+    if (activeTheodolite) {
+      activeTheodolite = null;
+      return;
+    }
+    const nearby = findNearbyTheodolite();
+    if (nearby) {
+      activeTheodolite = nearby;
+      player.vx = 0;
+    }
+  }
+
   function resetPlayer() {
+    activeTheodolite = null;
     player.x = SPAWN.x;
     player.y = SPAWN.y;
     player.vx = 0;
@@ -218,7 +318,14 @@
       input.left = true;
     } else if (code === "ArrowRight" || code === "KeyD") {
       input.right = true;
+    } else if (code === "KeyE") {
+      toggleTheodoliteInteraction();
     } else if (code === "Space" || code === "ArrowUp" || code === "KeyW") {
+      if (activeTheodolite) {
+        activeTheodolite = null;
+        event.preventDefault();
+        return;
+      }
       if (!input.jumpHeld) {
         input.jumpBufferTimer = CONFIG.jumpBufferDuration;
       }
@@ -259,10 +366,80 @@
   // ---------------------------------------------------------------------------
   // Physics & Update Loop
   // ---------------------------------------------------------------------------
+  function updateTheodolites(dt) {
+    // Rotate active theodolite smoothly with A/D or Left/Right
+    if (activeTheodolite) {
+      const aimDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      if (aimDir !== 0) {
+        const rotateSpeed = 1.05; // rad/s
+        activeTheodolite.angle = clamp(
+          activeTheodolite.angle + aimDir * rotateSpeed * dt,
+          activeTheodolite.minAngle,
+          activeTheodolite.maxAngle
+        );
+      }
+    }
+
+    // Reset target node lit states, then evaluate each laser beam
+    for (const node of targetNodes) {
+      node.lit = false;
+      node.pulse += dt * 4.5;
+    }
+
+    for (const t of theodolites) {
+      const pivotX = t.x;
+      const pivotY = t.y + t.pivotOffsetY;
+      const dirX = Math.cos(t.angle);
+      const dirY = Math.sin(t.angle);
+
+      t.aligned = false;
+      t.hitDist = t.beamLength;
+
+      const target = targetNodes.find((n) => n.id === t.targetNodeId);
+      if (target) {
+        const toX = target.x - pivotX;
+        const toY = target.y - pivotY;
+        const distToTarget = Math.hypot(toX, toY);
+        const targetAngle = Math.atan2(toY, toX);
+        const angleDiff = Math.abs(t.angle - targetAngle);
+
+        // Generous alignment tolerance so the mechanic feels crisp & rewarding
+        if (angleDiff < 0.055 && distToTarget <= t.beamLength + 40) {
+          t.aligned = true;
+          t.hitDist = distToTarget;
+          target.lit = true;
+          // Gently snap beam visually toward target center when aligned
+          t.beamEndX = target.x;
+          t.beamEndY = target.y;
+          continue;
+        }
+      }
+
+      t.beamEndX = pivotX + dirX * t.beamLength;
+      t.beamEndY = pivotY + dirY * t.beamLength;
+    }
+
+    // Animate temporary mosaic bridges based on linked target nodes
+    for (const b of bridges) {
+      const node = targetNodes.find((n) => n.id === b.nodeId);
+      b.active = Boolean(node && node.lit);
+      const targetProgress = b.active ? 1 : 0;
+      const speed = b.active ? 2.4 : 1.6;
+      if (b.progress < targetProgress) {
+        b.progress = Math.min(1, b.progress + speed * dt);
+      } else if (b.progress > targetProgress) {
+        b.progress = Math.max(0, b.progress - speed * dt);
+      }
+    }
+
+    nearbyTheodolite = activeTheodolite ? null : findNearbyTheodolite();
+  }
+
   function updatePlayer(dt) {
-    const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const moveDir = activeTheodolite ? 0 : (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const prevFacing = player.facing;
     player.wasGrounded = player.grounded;
+    const solids = getSolidPlatforms();
 
     if (moveDir !== 0) {
       player.facing = moveDir;
@@ -318,7 +495,7 @@
       player.vx = 0;
     }
 
-    for (const plat of platforms) {
+    for (const plat of solids) {
       if (rectsOverlap(player, plat)) {
         if (player.vx > 0) {
           player.x = plat.x - player.w;
@@ -342,7 +519,7 @@
       }
     }
 
-    for (const plat of platforms) {
+    for (const plat of solids) {
       if (rectsOverlap(player, plat)) {
         if (player.vy > 0) {
           player.y = plat.y - player.h;
@@ -413,6 +590,16 @@
     if (coordsReadout) {
       coordsReadout.textContent = `X: ${Math.round(player.x)}   Y: ${Math.round(player.y)}`;
     }
+    if (statusBadge) {
+      const litCount = targetNodes.filter((n) => n.lit).length;
+      if (activeTheodolite) {
+        statusBadge.textContent = activeTheodolite.aligned
+          ? "Sight Locked!"
+          : "Sighting Mode";
+      } else {
+        statusBadge.textContent = `Nodes Aligned: ${litCount}/${targetNodes.length}`;
+      }
+    }
   }
 
   function updateDustMotes(dt) {
@@ -425,6 +612,7 @@
   }
 
   function update(dt) {
+    updateTheodolites(dt);
     updatePlayer(dt);
     updateDust(dt);
     updateDustMotes(dt);
@@ -934,6 +1122,179 @@
     ctx.restore();
   }
 
+  function drawBridges() {
+    for (const b of bridges) {
+      const x = Math.round(b.x - camera.x);
+      const y = Math.round(b.y);
+      if (x + b.w < -40 || x > CONFIG.logicalWidth + 40) continue;
+
+      ctx.save();
+      if (b.progress <= 0.02) {
+        // Subtle dashed ghost outline showing where the mosaic bridge will appear
+        ctx.strokeStyle = "rgba(183, 141, 75, 0.35)";
+        ctx.setLineDash([8, 8]);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, b.w, b.h);
+        ctx.restore();
+        continue;
+      }
+
+      const activeW = b.w * b.progress;
+      ctx.globalAlpha = 0.35 + 0.65 * b.progress;
+
+      // Glowing turquoise-gold plaster-mosaic aura
+      ctx.fillStyle = "rgba(74, 214, 198, 0.25)";
+      ctx.fillRect(x - 4, y - 5, activeW + 8, b.h + 10);
+
+      // Bridge slab
+      ctx.fillStyle = "#2f7c78";
+      ctx.fillRect(x, y, activeW, b.h);
+      ctx.fillStyle = "#8ce8dd";
+      ctx.fillRect(x, y, activeW, 5);
+
+      // Mosaic tile inlays
+      ctx.strokeStyle = PALETTE.brassLight;
+      ctx.lineWidth = 1.5;
+      for (let tx = x + 28; tx < x + activeW; tx += 28) {
+        ctx.beginPath();
+        ctx.moveTo(tx, y + 4);
+        ctx.lineTo(tx, y + b.h - 2);
+        ctx.stroke();
+      }
+      ctx.strokeRect(x, y, activeW, b.h);
+      ctx.restore();
+    }
+  }
+
+  function drawTargetNodes() {
+    for (const n of targetNodes) {
+      const x = Math.round(n.x - camera.x);
+      const y = Math.round(n.y);
+      if (x < -60 || x > CONFIG.logicalWidth + 60) continue;
+
+      ctx.save();
+      // Pulsing halo when lit
+      if (n.lit) {
+        const glowR = n.r + 12 + Math.sin(n.pulse) * 5;
+        const grad = ctx.createRadialGradient(x, y, 4, x, y, glowR);
+        grad.addColorStop(0, "rgba(140, 248, 235, 0.85)");
+        grad.addColorStop(1, "rgba(74, 214, 198, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, glowR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Outer ornate brass mosaic ring
+      ctx.fillStyle = n.lit ? "#2b6e6a" : "#5a4632";
+      ctx.beginPath();
+      ctx.arc(x, y, n.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = n.lit ? "#f7e3a2" : PALETTE.brass;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Inner diamond gem core
+      ctx.fillStyle = n.lit ? "#9ffaf0" : "#b89668";
+      ctx.beginPath();
+      ctx.moveTo(x, y - 10);
+      ctx.lineTo(x + 10, y);
+      ctx.lineTo(x, y + 10);
+      ctx.lineTo(x - 10, y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawTheodolites() {
+    for (const t of theodolites) {
+      const x = Math.round(t.x - camera.x);
+      const baseY = Math.round(t.y);
+      const pivotY = baseY + t.pivotOffsetY;
+      if (x < -120 || x > CONFIG.logicalWidth + 120) continue;
+
+      ctx.save();
+
+      // Laser beam
+      const endX = (t.beamEndX ?? x) - camera.x;
+      const endY = t.beamEndY ?? pivotY;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = t.aligned
+        ? "rgba(116, 247, 232, 0.42)"
+        : "rgba(255, 215, 110, 0.28)";
+      ctx.lineWidth = t.aligned ? 12 : 8;
+      ctx.beginPath();
+      ctx.moveTo(x, pivotY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      ctx.strokeStyle = t.aligned ? "#d8fffb" : "#fff1b8";
+      ctx.lineWidth = t.aligned ? 3.5 : 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x, pivotY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      // Brass tripod legs
+      ctx.strokeStyle = "#4d351c";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x - 18, baseY);
+      ctx.lineTo(x, pivotY + 6);
+      ctx.lineTo(x + 18, baseY);
+      ctx.moveTo(x, baseY);
+      ctx.lineTo(x, pivotY + 6);
+      ctx.stroke();
+
+      // Mosaic degree arc behind pivot
+      ctx.strokeStyle =
+        activeTheodolite === t
+          ? "rgba(245, 218, 128, 0.8)"
+          : "rgba(183, 141, 75, 0.38)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, pivotY, 26, t.minAngle, t.maxAngle);
+      ctx.stroke();
+
+      // Rotating brass telescope sight
+      ctx.translate(x, pivotY);
+      ctx.rotate(t.angle);
+      ctx.fillStyle = PALETTE.brass;
+      ctx.fillRect(-10, -5, 28, 10);
+      ctx.fillStyle = PALETTE.brassLight;
+      ctx.fillRect(14, -7, 8, 14);
+      ctx.fillStyle = t.aligned ? "#8cfaf0" : "#ffd97a";
+      ctx.beginPath();
+      ctx.arc(22, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Floating interaction prompt
+      if (nearbyTheodolite === t || activeTheodolite === t) {
+        ctx.save();
+        const label =
+          activeTheodolite === t ? "A/D Aim • E Exit" : "[E] Sight";
+        ctx.font = "bold 12px Georgia, serif";
+        const tw = ctx.measureText(label).width + 16;
+        const bx = x - tw * 0.5;
+        const by = pivotY - 46;
+        ctx.fillStyle = "rgba(40, 29, 22, 0.88)";
+        ctx.fillRect(bx, by, tw, 22);
+        ctx.strokeStyle = t.aligned ? "#8ce8dd" : PALETTE.brass;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, tw, 22);
+        ctx.fillStyle = "#f3e6cc";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, x, by + 11);
+        ctx.restore();
+      }
+    }
+  }
+
   function render() {
     drawSkyAndGrid();
     drawDistantDomes();
@@ -945,11 +1306,14 @@
     }
 
     drawChasmMist();
+    drawBridges();
 
     for (const plat of platforms) {
       drawPlatform(plat);
     }
 
+    drawTargetNodes();
+    drawTheodolites();
     drawDustMotes();
     drawDust();
     drawPlayer();
