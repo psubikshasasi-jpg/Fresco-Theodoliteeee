@@ -305,13 +305,40 @@
     }
   }
 
+  function formatTimer(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    const tenths = Math.floor((seconds % 1) * 10);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+  }
+
+  function setPaused(paused) {
+    if (levelComplete) return;
+    isPaused = paused;
+    if (pauseBtn) {
+      pauseBtn.textContent = isPaused ? "Resume" : "Pause";
+      pauseBtn.setAttribute("aria-pressed", String(isPaused));
+    }
+    if (pauseOverlay) {
+      pauseOverlay.classList.toggle("hidden", !isPaused);
+    }
+  }
+
   function resetPlayer() {
     activeTheodolite = null;
+    isPaused = false;
     levelComplete = false;
     levelTime = 0;
     welcomeTimer = 5.0;
     alignmentFlash = 0;
     sparkParticles.length = 0;
+    if (pauseBtn) {
+      pauseBtn.textContent = "Pause";
+      pauseBtn.setAttribute("aria-pressed", "false");
+    }
+    if (pauseOverlay) pauseOverlay.classList.add("hidden");
+    if (completeOverlay) completeOverlay.classList.add("hidden");
+    if (nextLevelNotice) nextLevelNotice.classList.add("hidden");
     player.x = SPAWN.x;
     player.y = SPAWN.y;
     player.vx = 0;
@@ -341,6 +368,17 @@
 
   function handleKeyDown(event) {
     const code = event.code;
+    if (code === "KeyP" || code === "Escape") {
+      setPaused(!isPaused);
+      return;
+    }
+    if (code === "KeyR") {
+      resetPlayer();
+      return;
+    }
+    if (isPaused || levelComplete) {
+      return;
+    }
     if (code === "ArrowLeft" || code === "KeyA") {
       input.left = true;
     } else if (code === "ArrowRight" || code === "KeyD") {
@@ -358,8 +396,6 @@
       }
       input.jumpHeld = true;
       event.preventDefault();
-    } else if (code === "KeyR") {
-      resetPlayer();
     }
   }
 
@@ -622,17 +658,44 @@
     if (coordsReadout) {
       coordsReadout.textContent = `X: ${Math.round(player.x)}   Y: ${Math.round(player.y)}`;
     }
+    if (timerReadout) {
+      timerReadout.textContent = formatTimer(levelTime);
+    }
+
+    const aligned = theodolites.some((t) => t.aligned);
+    const pct = levelComplete
+      ? 100
+      : Math.round(clamp((player.x - SPAWN.x) / (exitDoor.x - SPAWN.x), 0, 1) * 100);
+    if (progressPct) progressPct.textContent = `${pct}%`;
+    if (progressFill) progressFill.style.width = `${pct}%`;
+    if (progressBar) progressBar.setAttribute("aria-valuenow", String(pct));
+
+    if (objectiveText) {
+      if (levelComplete) {
+        objectiveText.textContent = "Complete!";
+      } else if (aligned) {
+        objectiveText.textContent = "Cross viaduct & enter exit";
+      } else if (activeTheodolite) {
+        objectiveText.textContent = "Rotate beam onto target";
+      } else if (player.x > 820) {
+        objectiveText.textContent = "Press E at theodolite";
+      } else {
+        objectiveText.textContent = "Reach the theodolite";
+      }
+    }
+
     if (statusBadge) {
       if (levelComplete) {
         statusBadge.textContent = "Level 1 Complete!";
+      } else if (isPaused) {
+        statusBadge.textContent = "Paused";
       } else if (activeTheodolite) {
         statusBadge.textContent = activeTheodolite.aligned
           ? "Sight Locked!"
           : "Sighting Mode";
       } else {
-        const aligned = theodolites.some((t) => t.aligned);
         statusBadge.textContent = aligned
-          ? "Bridge Active • Enter Door"
+          ? "Bridge Active"
           : "Level 1: The Calm Scaffold";
       }
     }
@@ -648,6 +711,10 @@
   }
 
   function update(dt) {
+    if (isPaused) {
+      updateHud();
+      return;
+    }
     if (welcomeTimer > 0) {
       welcomeTimer = Math.max(0, welcomeTimer - dt);
     }
@@ -664,6 +731,8 @@
         activeTheodolite = null;
         player.vx = 0;
         spawnAlignmentBurst(exitDoor.x + exitDoor.w * 0.5, exitDoor.y + exitDoor.h * 0.45, 22);
+        if (finalTime) finalTime.textContent = formatTimer(levelTime);
+        if (completeOverlay) completeOverlay.classList.remove("hidden");
       }
     }
     updateDust(dt);
@@ -1551,8 +1620,15 @@
     window.addEventListener("resize", resizeCanvas);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
-    if (resetBtn) {
-      resetBtn.addEventListener("click", resetPlayer);
+    if (pauseBtn) pauseBtn.addEventListener("click", () => setPaused(!isPaused));
+    if (resumeBtn) resumeBtn.addEventListener("click", () => setPaused(false));
+    if (restartBtn) restartBtn.addEventListener("click", resetPlayer);
+    if (pauseRestartBtn) pauseRestartBtn.addEventListener("click", resetPlayer);
+    if (replayBtn) replayBtn.addEventListener("click", resetPlayer);
+    if (nextLevelBtn) {
+      nextLevelBtn.addEventListener("click", () => {
+        if (nextLevelNotice) nextLevelNotice.classList.remove("hidden");
+      });
     }
     requestAnimationFrame(gameLoop);
   }

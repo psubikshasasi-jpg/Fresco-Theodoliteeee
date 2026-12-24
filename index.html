@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fresco Theodolite</title>
+  <title>Fresco Theodolite — Level 1: The Calm Scaffold</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,11 +11,36 @@
     <header class="hud-bar" aria-label="Game status">
       <div class="title-group">
         <span class="ornament" aria-hidden="true">&#10022;</span>
-        <h1>Fresco Theodolite</h1>
+        <div class="title-stack">
+          <h1>Fresco Theodolite</h1>
+          <span class="level-subtitle" id="levelLabel">Level 1 &bull; The Calm Scaffold</span>
+        </div>
       </div>
-      <div class="hud-meta">
-        <span class="badge" id="statusBadge">Level 1: The Calm Scaffold</span>
-        <span class="coords" id="coordsReadout">X: 0 &nbsp; Y: 0</span>
+
+      <div class="hud-stats">
+        <div class="stat-pill objective-pill">
+          <span class="stat-label">Objective</span>
+          <span class="stat-value" id="objectiveText">Reach the theodolite</span>
+        </div>
+
+        <div class="stat-pill progress-pill">
+          <span class="stat-label">Progress <strong id="progressPct">0%</strong></span>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+
+        <div class="stat-pill timer-pill">
+          <span class="stat-label">Timer</span>
+          <span class="stat-value mono" id="timerReadout">00:00.0</span>
+        </div>
+
+        <span class="coords mono" id="coordsReadout">X: 0 &nbsp; Y: 0</span>
+      </div>
+
+      <div class="hud-actions">
+        <button type="button" id="pauseBtn" class="btn-brass btn-secondary" aria-pressed="false">Pause</button>
+        <button type="button" id="restartBtn" class="btn-brass">Restart</button>
       </div>
     </header>
 
@@ -23,6 +48,43 @@
       <canvas id="gameCanvas" width="1280" height="720" aria-label="Fresco Theodolite game canvas">
         Your browser does not support HTML5 Canvas.
       </canvas>
+
+      <!-- Pause Overlay -->
+      <div class="overlay hidden" id="pauseOverlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card">
+          <div class="modal-ornament" aria-hidden="true">&#10022;</div>
+          <h2 id="pauseTitle">Paused</h2>
+          <p class="modal-subtitle">Level 1 &bull; The Calm Scaffold</p>
+          <div class="modal-actions">
+            <button type="button" id="resumeBtn" class="btn-brass btn-primary">Resume</button>
+            <button type="button" id="pauseRestartBtn" class="btn-brass btn-secondary">Restart Level</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Completion Popup -->
+      <div class="overlay hidden" id="completeOverlay" role="dialog" aria-modal="true" aria-labelledby="completeTitle">
+        <div class="modal-card">
+          <div class="modal-ornament" aria-hidden="true">&#10022;</div>
+          <h2 id="completeTitle">Level 1 Complete!</h2>
+          <p class="modal-subtitle">The Calm Scaffold &bull; Mastery Achieved</p>
+          <div class="summary-grid">
+            <div class="summary-box">
+              <span class="stat-label">Time</span>
+              <span class="summary-value mono" id="finalTime">00:00.0</span>
+            </div>
+            <div class="summary-box">
+              <span class="stat-label">Progress</span>
+              <span class="summary-value">100%</span>
+            </div>
+          </div>
+          <p class="next-notice hidden" id="nextLevelNotice">Level 2 is coming soon — replay Level 1 to beat your time!</p>
+          <div class="modal-actions">
+            <button type="button" id="nextLevelBtn" class="btn-brass btn-primary">Next Level</button>
+            <button type="button" id="replayBtn" class="btn-brass btn-secondary">Replay</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <footer class="controls-bar">
@@ -30,9 +92,10 @@
         <span><kbd>A</kbd> / <kbd>D</kbd> or <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Move / Aim</span>
         <span><kbd>Space</kbd> Jump</span>
         <span><kbd>E</kbd> Theodolite</span>
-        <span><kbd>R</kbd> Reset</span>
+        <span><kbd>P</kbd> Pause</span>
+        <span><kbd>R</kbd> Restart</span>
       </div>
-      <button type="button" id="resetBtn" class="btn-brass">Reset Surveyor</button>
+      <span class="badge" id="statusBadge">Level 1: The Calm Scaffold</span>
     </footer>
   </main>
 
